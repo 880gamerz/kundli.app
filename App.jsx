@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
-import * as Astronomy from "astronomy-engine";
+import React, { useEffect, useState } from "react";
 import {
   Languages, ScrollText, CalendarDays, HeartHandshake, Sun,
   Sparkles, AlertTriangle, ChevronDown, ChevronUp, Bookmark,
-  Trash2, Printer, Star, ShieldAlert, Gem, CalendarCheck
+  Trash2, Printer, Star, ShieldAlert
 } from "lucide-react";
 import {
-  T, TZ, RASHI_LUCK, computeChart, signOf, dms, nakOf,
-  KundliChart, BirthForm, PlanetTable, resolveCity, norm
+  T, CITIES, RASHI_LUCK, computeChart, signOf, d9SignOf,
+  dms, resolveCity, KundliChart, BirthForm, PlanetTable
 } from "./shared";
 import { X } from "./strings";
 import { analyzeYogsAndDosh } from "./yogDosh";
@@ -15,155 +14,109 @@ import Dasha from "./Dasha";
 import Panchang from "./Panchang";
 import Matching from "./Matching";
 
+const h = React.createElement;
 const ICONS = [ScrollText, CalendarDays, HeartHandshake, Sun];
 const EMPTY = { name: "", gender: 0, date: "", hour: 12, minute: 0, ampm: "pm", query: "", city: null };
-const RASHI_SYMBOLS = ["♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓"];
+const STORAGE_KEY = "jyoti_kundli_saved_profiles_v1";
 
-function buildYogDoshInput(chart, t) {
-  const keys = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
-  const lagnaRashi = signOf(chart.lagna);
-  const planets = chart.longs.map((lon, idx) => {
-    const rashi = signOf(lon);
-    return {
-      key: keys[idx],
-      hi: T.hi.planets[idx],
-      en: T.en.planets[idx],
-      longitude: lon,
-      rashi,
-      house: ((rashi - lagnaRashi + 12) % 12) + 1,
-    };
+const RASHI_DAILY = [
+  { careerHi: "कार्यक्षेत्र में नई ऊर्जा और नेतृत्व का अवसर मिलेगा। रुके हुए काम गति पकड़ेंगे।", careerEn: "New energy and leadership opportunities at work; pending tasks gain momentum.", healthHi: "स्वास्थ्य उत्तम रहेगा, सुबह की सैर व प्राणायाम लाभदायक रहेंगे।", healthEn: "Health stays strong; morning walk and pranayama will benefit.", familyHi: "परिवार में उत्साह रहेगा, जीवनसाथी का सहयोग मिलेगा।", familyEn: "Joyful family atmosphere with supportive spouse.", remedyHi: "हनुमान चालीसा का पाठ करें और लाल फल दान करें।", remedyEn: "Recite Hanuman Chalisa and donate red fruits." },
+  { careerHi: "आर्थिक लाभ और निवेश के लिए दिन अनुकूल है। वरिष्ठों से प्रशंसा मिलेगी।", careerEn: "Favorable day for financial gains and investments; seniors appreciate your work.", healthHi: "गले या कंधों में हल्की थकान संभव, पर्याप्त पानी पिएं।", healthEn: "Mild throat or shoulder fatigue possible; stay hydrated.", familyHi: "घर में सुख-शांति और मधुर संवाद बना रहेगा।", familyEn: "Peace, comfort, and sweet communication at home.", remedyHi: "माँ लक्ष्मी को सफेद पुष्प अर्पित करें।", remedyEn: "Offer white flowers to Goddess Lakshmi." },
+  { careerHi: "संवाद कौशल और बुद्धिमत्ता से कठिन प्रोजेक्ट भी आसानी से पूरा होगा।", careerEn: "Communication skills and sharp intellect help complete tough projects.", healthHi: "मानसिक स्फूर्ति बनी रहेगी, नींद पूरी लें।", healthEn: "Mental freshness remains high; ensure proper rest.", familyHi: "मित्रों व भाई-बहनों से शुभ समाचार प्राप्त होगा।", familyEn: "Good news from friends and siblings.", remedyHi: "भगवान गणेश को दूर्वा अर्पित करें।", remedyEn: "Offer Durva grass to Lord Ganesha." },
+  { careerHi: "व्यापार और नौकरी में स्थिरता आएगी। नए संपर्क भविष्य में लाभ देंगे।", careerEn: "Stability in business and job; new contacts bring future gains.", healthHi: "भावनात्मक संतुलन बनाए रखें, ठंडी चीजों से परहेज करें।", healthEn: "Maintain emotional balance and avoid cold foods.", familyHi: "माता का आशीर्वाद और पारिवारिक स्नेह प्राप्त होगा।", familyEn: "Mother's blessings and warm family affection.", remedyHi: "शिवलिंग पर कच्चा दूध व जल अर्पित करें।", remedyEn: "Offer raw milk and water to Shivling." },
+  { careerHi: "मान-सम्मान और पदोन्नति के योग बन रहे हैं। आत्मविश्वास चरम पर रहेगा।", careerEn: "Recognition and growth indicated; self-confidence stays high.", healthHi: "ऊर्जावान महसूस करेंगे, आंखों को स्क्रीन से आराम दें।", healthEn: "Feel energetic; give your eyes rest from screens.", familyHi: "परिवार के साथ किसी शुभ आयोजन की रूपरेखा बनेगी।", familyEn: "Plans for an auspicious family gathering.", remedyHi: "सूर्य देव को तांबे के लोटे से जल दें।", remedyEn: "Offer water to the rising Sun in a copper vessel." },
+  { careerHi: "योजनाबद्ध तरीके से काम करने पर धन लाभ और सफलता निश्चित है।", careerEn: "Planned execution ensures financial gain and success.", healthHi: "पाचन तंत्र का ध्यान रखें और सात्विक भोजन लें।", healthEn: "Take care of digestion and eat light, balanced meals.", familyHi: "जीवनसाथी के साथ भविष्य की योजनाओं पर सार्थक चर्चा होगी।", familyEn: "Meaningful discussions with partner about future plans.", remedyHi: "गाय को हरा चारा या पालक खिलाएं।", remedyEn: "Feed green fodder or spinach to a cow." },
+  { careerHi: "साझेदारी के कार्यों में लाभ होगा। कला, प्रबंधन और वित्त क्षेत्र में उन्नति।", careerEn: "Gains in partnerships; progress in management, arts, and finance.", healthHi: "स्वास्थ्य सामान्य से बेहतर रहेगा, योग करें।", healthEn: "Health stays better than usual; practice yoga.", familyHi: "प्रेम संबंधों और दांपत्य जीवन में मधुरता बढ़ेगी।", familyEn: "Sweetness grows in love and marital life.", remedyHi: "शुक्रवार या आज छोटी कन्याओं को मिश्री बांटें।", remedyEn: "Distribute rock candy (mishri) to young girls." },
+  { careerHi: "साहसिक निर्णय लाभ देंगे। रुका हुआ धन वापस मिलने के संकेत हैं।", careerEn: "Bold decisions pay off; signs of recovering stuck money.", healthHi: "रक्तचाप और क्रोध पर नियंत्रण रखें, ध्यान करें।", healthEn: "Control blood pressure and anger; practice meditation.", familyHi: "परिवार की जिम्मेदारियों को बखूबी निभाएंगे।", familyEn: "Fulfill family responsibilities admirably.", remedyHi: "हनुमान जी के मंदिर में चमेली के तेल का दीपक जलाएं।", remedyEn: "Light a jasmine oil lamp in a Hanuman temple." },
+  { careerHi: "भाग्य का प्रबल साथ मिलेगा। शिक्षा, शोध और सरकारी कार्यों में सफलता।", careerEn: "Strong luck favors you; success in education, research, and official work.", healthHi: "स्वास्थ्य अच्छा रहेगा, यात्रा में सावधानी रखें।", healthEn: "Good health; stay cautious while traveling.", familyHi: "घर में धार्मिक या आध्यात्मिक वातावरण रहेगा।", familyEn: "Religious or spiritual atmosphere at home.", remedyHi: "माथे पर केसर या हल्दी का तिलक लगाएं।", remedyEn: "Apply a saffron or turmeric tilak on your forehead." },
+  { careerHi: "कठिन परिश्रम का मीठा फल मिलेगा। नई जिम्मेदारी मिलने के योग हैं।", careerEn: "Hard work yields sweet results; new responsibilities likely.", healthHi: "जोड़ों या पैरों में हल्की जकड़न संभव, व्यायाम करें।", healthEn: "Mild stiffness in joints possible; do light exercise.", familyHi: "बुजुर्गों की सलाह से पारिवारिक उलझन सुलझेगी।", familyEn: "Elders' advice resolves a family matter.", remedyHi: "पीपल के वृक्ष के नीचे सरसों के तेल का दीपक जलाएं।", remedyEn: "Light a mustard oil lamp under a Peepal tree." },
+  { careerHi: "नवाचार और तकनीकी कार्यों से विशेष लाभ। आय के नए स्रोत बनेंगे।", careerEn: "Gains through innovation and tech work; new income sources emerge.", healthHi: "मानसिक शांति के लिए संगीत या ध्यान का सहारा लें।", healthEn: "Use music or meditation for mental peace.", familyHi: "मित्रों और समाज में आपकी प्रतिष्ठा बढ़ेगी।", familyEn: "Your prestige increases among friends and society.", remedyHi: "जरूरतमंद व्यक्ति को काले तिल या भोजन दान करें।", remedyEn: "Donate black sesame or food to the needy." },
+  { careerHi: "रचनात्मक कार्यों और आध्यात्मिक चिंतन से मन प्रसन्न रहेगा। कार्य सफल होंगे।", careerEn: "Creative work brings joy; important tasks succeed smoothly.", healthHi: "पर्याप्त नींद लें और पैरों की देखभाल करें।", healthEn: "Get adequate sleep and take care of your feet.", familyHi: "परिवार में प्रेम और सामंजस्य बना रहेगा।", familyEn: "Love and harmony prevail in the family.", remedyHi: "भगवान विष्णु को पीले फूल और तुलसी दल अर्पित करें।", remedyEn: "Offer yellow flowers and Tulsi leaves to Lord Vishnu." }
+];
+
+function App() {
+  const [lang, setLang] = useState("hi");
+  const [tab, setTab] = useState(0);
+  const [form, setForm] = useState(EMPTY);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(false);
+
+  const [chartStyle, setChartStyle] = useState("north");
+  const [chartDiv, setChartDiv] = useState("d1");
+  const [openYog, setOpenYog] = useState(null);
+  const [openDosh, setOpenDosh] = useState(null);
+  const [selectedRashi, setSelectedRashi] = useState(0);
+  const [savedList, setSavedList] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    } catch {
+      return [];
+    }
   });
-  const moonRashi = signOf(chart.longs[1]);
-  const transitSaturnRashi = chart.transitSaturn !== undefined ? signOf(chart.transitSaturn) : 11;
-  return { planets, lagnaRashi, moonRashi, transitSaturnRashi };
-}
 
-function DailyRashifal({ t, lang }) {
-  const [selected, setSelected] = useState(0);
+  const t = { ...T[lang], ...X[lang] };
+  const isHi = lang === "hi";
 
-  // Today's live Moon Rashi for dynamic transit predictions
-  const todayMoonRashi = (() => {
-    const time = Astronomy.MakeTime(new Date());
-    const c = time.tt / 36525;
-    const ayan = 23.85709 + 1.396971 * c;
-    const moonLon = norm(Astronomy.Ecliptic(Astronomy.GeoVector(Astronomy.Body.Moon, time, true)).elon - ayan);
-    return signOf(moonLon);
-  })();
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedList));
+    } catch {}
+  }, [savedList]);
 
-  const houseFromMoon = ((todayMoonRashi - selected + 12) % 12) + 1;
-  const luck = RASHI_LUCK[selected];
+  const set = (patch) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setError(false);
+  };
 
-  const transitSummary = {
-    1: { hi: "चंद्रमा आपकी ही राशि में गोचर कर रहे हैं। आत्मविश्वास बढ़ेगा, नए विचार सफल होंगे और मन प्रसन्न रहेगा।", en: "Moon transits your own sign. Confidence rises, new ideas flourish, and mood stays upbeat." },
-    2: { hi: "धन भाव में चंद्रमा का गोचर आर्थिक लाभ, पारिवारिक सहयोग और मधुर वाणी से कार्य सिद्ध कराएगा।", en: "Moon in your 2nd house favors financial gains, family warmth, and persuasive speech." },
-    3: { hi: "पराक्रम भाव का चंद्रमा साहस, छोटी यात्राओं और भाई-बहनों के सहयोग से सफलता दिलाएगा।", en: "Moon in 3rd house boosts courage, short travels, and support from siblings/colleagues." },
-    4: { hi: "सुख भाव में चंद्रमा माता के स्वास्थ्य, घर-वाहन की योजना और मानसिक शांति के लिए शुभ है।", en: "Moon in 4th house brings domestic peace, comfort, and progress in home/property matters." },
-    5: { hi: "पंचम भाव का चंद्रमा शिक्षा, संतान सुख, रचनात्मक कार्यों और प्रेम संबंधों में मधुरता लाएगा।", en: "Moon in 5th house enhances creativity, learning, children’s progress, and romance." },
-    6: { hi: "छठे भाव का चंद्रमा प्रतिस्पर्धा में विजय, रुके हुए धन की प्राप्ति और स्वास्थ्य सुधार देगा।", en: "Moon in 6th house helps overcome competition, recover dues, and improve daily routine." },
-    7: { hi: "सप्तम भाव में चंद्रमा व्यापारिक साझेदारी, जीवनसाथी के साथ तालमेल और सामाजिक प्रतिष्ठा बढ़ाएगा।", en: "Moon in 7th house strengthens partnerships, marital harmony, and public interactions." },
-    8: { hi: "अष्टम भाव का चंद्रमा आज धैर्य रखने, वाहन सावधानी से चलाने और बड़े निवेश को टालने का संकेत देता है।", en: "Moon in 8th house advises patience, careful driving, and avoiding impulsive investments today." },
-    9: { hi: "भाग्य भाव में चंद्रमा धर्म-कर्म, गुरुजनों के आशीर्वाद और रुके हुए भाग्यशाली अवसरों को खोलेगा।", en: "Moon in 9th house activates luck, spiritual peace, and favorable breakthroughs." },
-    10: { hi: "कर्म भाव का चंद्रमा कार्यक्षेत्र में मान-सम्मान, बॉस की प्रशंसा और नई जिम्मेदारियों का योग बना रहा है।", en: "Moon in 10th house brings career recognition, leadership opportunities, and productive work." },
-    11: { hi: "लाभ भाव में चंद्रमा आय वृद्धि, मित्रों से लाभ और किसी पुरानी इच्छा की पूर्ति का संकेत दे रहा है।", en: "Moon in 11th house supports income gains, helpful friends, and fulfillment of goals." },
-    12: { hi: "द्वादश भाव का चंद्रमा अनावश्यक खर्चों पर नियंत्रण रखने, ध्यान करने और पर्याप्त विश्राम करने की सलाह देता है।", en: "Moon in 12th house encourages mindful spending, meditation, and proper rest today." },
-  }[houseFromMoon];
+  const submit = () => {
+    if (!form.name.trim() || !form.date || form.city === null) return setError(true);
+    const cityObj = resolveCity(form.city);
+    const chart = computeChart(form, cityObj);
+    const analysis = analyzeYogsAndDosh(chart);
+    setResult({ chart, analysis, cityObj });
+    setSelectedRashi(signOf(chart.longs[1]));
+    setOpenYog(analysis.yogs[0]?.id || null);
+    setOpenDosh(analysis.doshs[0]?.id || null);
+  };
 
-  return (
-    <div className="space-y-5">
-      <div className="rounded-2xl bg-gradient-to-r from-indigo-950 via-purple-900 to-amber-800 p-5 text-white shadow-lg">
-        <h2 className="text-xl font-extrabold text-amber-300">
-          {lang === "hi" ? "आज का दैनिक राशिफल (गोचर आधारित)" : "Today's Daily Horoscope (Transit Based)"}
-        </h2>
-        <p className="mt-1 text-xs text-indigo-200">
-          {lang === "hi"
-            ? `आज चंद्रमा ${t.signs[todayMoonRashi]} राशि में गोचर कर रहे हैं • अपनी चंद्र या नाम राशि चुनें`
-            : `Today Moon transits ${t.signs[todayMoonRashi]} • Select your Moon or Name sign`}
-        </p>
-      </div>
+  const saveCurrentProfile = () => {
+    if (!form.name.trim() || !form.date || form.city === null) return;
+    const entry = { ...form, city: resolveCity(form.city), id: Date.now() };
+    setSavedList((prev) => [entry, ...prev.filter((p) => p.name !== entry.name)].slice(0, 15));
+  };
 
-      {/* 12 Rashi Grid */}
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
-        {t.signs.map((signName, idx) => {
-          const active = selected === idx;
-          return (
-            <button
-              key={idx}
-              onClick={() => setSelected(idx)}
-              className={`flex flex-col items-center rounded-2xl border-2 p-3 transition ${
-                active
-                  ? "border-amber-500 bg-gradient-to-b from-amber-500 to-orange-600 text-white shadow-md scale-[1.02]"
-                  : "border-amber-100 bg-white text-indigo-950 hover:border-amber-400 hover:bg-amber-50"
-              }`}
-            >
-              <span className="text-2xl">{RASHI_SYMBOLS[idx]}</span>
-              <span className="mt-1 text-sm font-extrabold">{signName}</span>
-            </button>
-          );
-        })}
-      </div>
+  const loadProfile = (p) => {
+    setForm(p);
+    const cityObj = resolveCity(p.city);
+    const chart = computeChart(p, cityObj);
+    const analysis = analyzeYogsAndDosh(chart);
+    setResult({ chart, analysis, cityObj });
+    setSelectedRashi(signOf(chart.longs[1]));
+    setTab(0);
+  };
 
-      {/* Detailed Selected Rashi Card */}
-      <div className="space-y-4 rounded-2xl border-t-4 border-amber-500 bg-white p-5 shadow-lg">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-2xl text-amber-700">
-              {RASHI_SYMBOLS[selected]}
-            </span>
-            <div>
-              <h3 className="text-xl font-extrabold text-indigo-950">{t.signs[selected]}</h3>
-              <p className="text-xs font-semibold text-amber-700">
-                {lang === "hi" ? `राशि स्वामी: ${luck.lordHi}` : `Sign Lord: ${luck.lordEn}`}
-              </p>
-            </div>
-          </div>
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-900">
-            {lang === "hi" ? `चंद्र गोचर: ${houseFromMoon}वां भाव` : `Moon Transit: House ${houseFromMoon}`}
-          </span>
-        </div>
+  const deleteProfile = (id) => {
+    setSavedList((prev) => prev.filter((p) => p.id !== id));
+  };
 
-        <p className="rounded-xl bg-amber-50/80 p-3.5 text-sm leading-relaxed text-stone-800">
-          {transitSummary[lang]}
-        </p>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-            <p className="text-xs font-bold text-emerald-800">{lang === "hi" ? "करियर व धन" : "Career & Wealth"}</p>
-            <p className="mt-1 text-xs text-stone-700">
-              {lang === "hi"
-                ? [2, 3, 6, 10, 11].includes(houseFromMoon)
-                  ? "कार्यक्षेत्र में प्रगति और रुके धन के आगमन के प्रबल योग हैं।"
-                  : "नियमित कार्यों पर ध्यान दें, जल्दबाज़ी में बड़ा निवेश न करें।"
-                : [2, 3, 6, 10, 11].includes(houseFromMoon)
-                ? "Strong prospects for work progress and financial inflow."
-                : "Focus on routine tasks; avoid hasty financial commitments."}
-            </p>
-          </div>
-          <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3">
-            <p className="text-xs font-bold text-sky-800">{lang === "hi" ? "स्वास्थ्य व मन" : "Health & Mind"}</p>
-            <p className="mt-1 text-xs text-stone-700">
-              {lang === "hi"
-                ? houseFromMoon === 8 || houseFromMoon === 12
-                  ? "पर्याप्त नींद लें, पानी अधिक पिएं और तनाव से बचें।"
-                  : "ऊर्जा का स्तर अच्छा रहेगा, सुबह की सैर या योग लाभकारी होगा।"
-                : houseFromMoon === 8 || houseFromMoon === 12
-                ? "Prioritize rest, stay hydrated, and avoid overthinking."
-                : "Energy levels remain steady; morning walk or yoga helps."}
-            </p>
-          </div>
-          <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
-            <p className="text-xs font-bold text-rose-800">{lang === "hi" ? "आज का विशेष उपाय" : "Today's Remedy"}</p>
-            <p className="mt-1 text-xs text-stone-700">
-              {lang === "hi"
-                ? `${luck.deityHi} का स्मरण करें और मस्तक पर हल्दी या चंदन का तिलक लगाएं।`
-                : `Pray to ${luck.deityEn} and apply a sandalwood or turmeric tilak.`}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
-          <div className="rounded-xl bg-indigo-950 p-2.5 text-white">
-            <p className="text-indigo-300">{lang === "hi" ? "शुभ रंग" : "Lucky Color"}</p>
-            <p className="mt-0.5 font-bold text-amber-300">{lang === "hi" ? luck.colorHi : luck.colorEn}</p>
-          </div>
-          <div className="rounded-xl bg-indigo-950 p-2.5 text-white">
-            <p className="text-indigo-300">{lang === "hi" ? "शुभ अंक" : "Lucky Numbers"}</p>
+  const renderYogDoshCard = (item, isDosh) => {
+    const isOpen = isDosh ? openDosh === item.id : openYog === item.id;
+    const toggle = () => (isDosh ? setOpenDosh(isOpen ? null : item.id) : setOpenYog(isOpen ? null : item.id));
+    return h(
+      "div",
+      {
+        key: item.id,
+        className: `overflow-hidden rounded-xl border-2 transition ${
+          isDosh ? "border-red-200 bg-red-50/50" : "border-emerald-200 bg-emerald-50/50"
+        }`
+      },
+      h(
+        "button",
+        {
+          type: "button",
+          onClick: toggle,
+          className: "flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+        },
+        h(
+          "div",
+          null,
