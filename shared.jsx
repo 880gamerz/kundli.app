@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import * as Astronomy from "astronomy-engine";
 import { MapPin, Loader2 } from "lucide-react";
+
+const h = React.createElement;
 
 export const T = {
   hi: {
@@ -38,23 +40,11 @@ export const T = {
 };
 
 export const TZ = 5.5;
-export const CITIES = [
-  ["Delhi", "दिल्ली", 28.6139, 77.209], ["Mumbai", "मुंबई", 19.076, 72.8777],
-  ["Patna", "पटना", 25.5941, 85.1376], ["Jehanabad", "जहानाबाद", 25.2135, 84.9877],
-  ["Kako, Bihar", "काको, बिहार", 25.2356, 85.0604], ["Gaya", "गया", 24.7914, 85.0002],
-  ["Varanasi", "वाराणसी", 25.3176, 82.9739], ["Lucknow", "लखनऊ", 26.8467, 80.9462],
-  ["Kolkata", "कोलकाता", 22.5726, 88.3639], ["Chennai", "चेन्नई", 13.0827, 80.2707],
-  ["Bengaluru", "बेंगलुरु", 12.9716, 77.5946], ["Hyderabad", "हैदराबाद", 17.385, 78.4867],
-  ["Ahmedabad", "अहमदाबाद", 23.0225, 72.5714], ["Pune", "पुणे", 18.5204, 73.8567],
-  ["Jaipur", "जयपुर", 26.9124, 75.7873], ["Prayagraj", "प्रयागराज", 25.4358, 81.8463],
-  ["Kanpur", "कानपुर", 26.4499, 80.3319], ["Agra", "आगरा", 27.1767, 78.0081],
-  ["Bhopal", "भोपाल", 23.2599, 77.4126], ["Indore", "इंदौर", 22.7196, 75.8577],
-  ["Nagpur", "नागपुर", 21.1458, 79.0882], ["Chandigarh", "चंडीगढ़", 30.7333, 76.7794],
-  ["Ranchi", "राँची", 23.3441, 85.3096], ["Guwahati", "गुवाहाटी", 26.1445, 91.7362],
-  ["Bhubaneswar", "भुवनेश्वर", 20.2961, 85.8245], ["Surat", "सूरत", 21.1702, 72.8311],
-  ["Ujjain", "उज्जैन", 23.1765, 75.7885], ["Haridwar", "हरिद्वार", 29.9457, 78.1642],
-  ["Kochi", "कोच्चि", 9.9312, 76.2673],
-];
+const RAW_CITIES = "Delhi|दिल्ली|28.6139|77.209;Mumbai|मुंबई|19.076|72.8777;Patna|पटना|25.5941|85.1376;Jehanabad|जहानाबाद|25.2135|84.9877;Kako, Bihar|काको, बिहार|25.2356|85.0604;Gaya|गया|24.7914|85.0002;Varanasi|वाराणसी|25.3176|82.9739;Lucknow|लखनऊ|26.8467|80.9462;Kolkata|कोलकाता|22.5726|88.3639;Chennai|चेन्नई|13.0827|80.2707;Bengaluru|बेंगलुरु|12.9716|77.5946;Hyderabad|हैदराबाद|17.385|78.4867;Ahmedabad|अहमदाबाद|23.0225|72.5714;Pune|पुणे|18.5204|73.8567;Jaipur|जयपुर|26.9124|75.7873;Prayagraj|प्रयागराज|25.4358|81.8463;Kanpur|कानपुर|26.4499|80.3319;Agra|आगरा|27.1767|78.0081;Bhopal|भोपाल|23.2599|77.4126;Indore|इंदौर|22.7196|75.8577;Nagpur|नागपुर|21.1458|79.0882;Chandigarh|चंडीगढ़|30.7333|76.7794;Ranchi|राँची|23.3441|85.3096;Guwahati|गुवाहाटी|26.1445|91.7362;Bhubaneswar|भुवनेश्वर|20.2961|85.8245;Surat|सूरत|21.1702|72.8311;Ujjain|उज्जैन|23.1765|75.7885;Haridwar|हरिद्वार|29.9457|78.1642;Kochi|कोच्चि|9.9312|76.2673";
+export const CITIES = RAW_CITIES.split(";").map((s) => {
+  const p = s.split("|");
+  return [p[0], p[1], parseFloat(p[2]), parseFloat(p[3])];
+});
 
 export const RASHI_LUCK = [
   { lordHi: "मंगल", lordEn: "Mars", stoneHi: "मूंगा (Red Coral)", stoneEn: "Red Coral", daysHi: "मंगलवार, रविवार", daysEn: "Tuesday, Sunday", avoidHi: "शनिवार", avoidEn: "Saturday", monthsHi: "चैत्र, श्रावण, कार्तिक", monthsEn: "Apr, Aug, Nov", ages: "22, 28, 32, 36, 42", colorHi: "लाल, नारंगी", colorEn: "Red, Orange", nums: "1, 8, 9", deityHi: "हनुमान जी", deityEn: "Lord Hanuman" },
@@ -74,7 +64,6 @@ export const RASHI_LUCK = [
 const RAD = Math.PI / 180;
 export const norm = (d) => ((d % 360) + 360) % 360;
 const BODIES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"];
-
 export const signOf = (l) => Math.floor(l / 30);
 export const d9SignOf = (l) => {
   const s = signOf(l);
@@ -84,3 +73,8 @@ export const d9SignOf = (l) => {
 
 export function resolveCity(cityVal) {
   if (Array.isArray(cityVal)) return cityVal;
+  if (typeof cityVal === "number" && CITIES[cityVal]) return CITIES[cityVal];
+  return CITIES[0];
+}
+
+export function computeChart({ date, hour, minute, ampm }, cityInput) {
